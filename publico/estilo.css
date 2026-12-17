@@ -146,6 +146,27 @@ button.indicador:hover{border-color:var(--borda);color:var(--texto)}
 .fila a:hover b{color:var(--verde)}
 .fila small{display:block;color:var(--suave);font-size:14px;line-height:1.35}
 
+/* Funil de conversão */
+.funil{list-style:none;padding:0;display:grid}
+.degrau{display:grid;grid-template-columns:minmax(0,1fr) auto 52px;gap:8px 14px;align-items:baseline;font-variant-numeric:tabular-nums}
+.degrau .nome{font-size:16px;font-weight:500}
+.degrau b{font-size:22px;font-weight:600;letter-spacing:-.02em;line-height:1.1}
+.degrau small{text-align:right;color:var(--suave);font-size:15px}
+.degrau .trilho{height:16px;border-radius:6px}
+.degrau .trilho i{border-radius:0 6px 6px 0;min-width:2px}
+.passagem{display:flex;flex-wrap:wrap;column-gap:5px;margin:9px 0 9px 8px;padding:2px 0 2px 16px;border-left:2px solid var(--linha);color:var(--suave);font-size:14px}
+.passagem b{color:var(--texto);font-weight:600}
+@media(min-width:761px){.passagem span{margin-left:12px}}
+.pior .passagem{border-color:var(--coral)}
+.pior .passagem span{color:var(--coral)}
+.rolagem{overflow-x:auto;scrollbar-width:thin;scrollbar-color:var(--linha) transparent}
+.dias{width:100%;border-collapse:collapse;font-size:15px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.dias th,.dias td{padding:11px 12px;text-align:right;font-weight:400;border-top:1px solid var(--linha)}
+.dias thead th{border:0;padding-top:0;color:var(--suave);font-size:14px}
+.dias th:first-child{padding-left:0;text-align:left}
+.dias td:last-child,.dias thead th:last-child{padding-right:0}
+.dias td:last-child{font-weight:600}
+
 /* Quadro */
 .guias{display:none}
 .quadro{flex:1;min-height:0;display:grid;grid-template-columns:repeat(5,minmax(190px,1fr));gap:14px;overflow-x:auto}
@@ -247,7 +268,7 @@ dialog .acoes{display:flex;justify-content:flex-end;gap:12px}
 .item .conta{position:absolute;top:2px;right:4px;margin:0;min-width:22px;padding:0 6px;font-size:13px}
 .visao{display:grid;grid-template-columns:1fr 1fr;align-content:start}
 .tercos{display:contents}
-.indicadores,.bloco.largo{grid-column:1/-1}
+.indicadores,.bloco.largo,.bloco.todo,.visao>.nada{grid-column:1/-1}
 .bloco.largo{min-height:320px}
 .indicador strong{font-size:30px}
 .indicador{align-content:start}
@@ -317,6 +338,10 @@ dialog .acoes{display:flex;justify-content:flex-end;gap:12px}
 .coluna{overflow:visible}
 .campo input,.campo textarea,.busca{font-size:16px}
 #aviso{bottom:88px}
+.passagem span{flex-basis:100%}
+.dias tr>:nth-child(3),.dias tr>:nth-child(4),.dias tr>:nth-child(5){display:none}
+.dias{font-size:14px}
+.dias th,.dias td{padding-inline:4px}
 }
 @media(min-width:761px) and (max-height:700px){.dados{gap:8px}.dados .campo input{height:40px}.dados .campo textarea{min-height:32px}.passado{max-height:24px}}
 @media(max-width:360px){.item{font-size:12px;padding:0 2px}.acoes-lead .botao{padding:0 6px;font-size:14px}}

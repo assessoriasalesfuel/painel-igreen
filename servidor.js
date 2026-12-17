@@ -50,13 +50,13 @@ const transacao = fn => { db.exec('BEGIN'); try { const r = fn(); db.exec('COMMI
 const STATUS = { novo: 'Novo', analise: 'Em análise', falta: 'Falta documento', aprovado: 'Aprovado', reprovado: 'Não aprovado' };
 const FAIXAS = ['R$ 130 a R$ 300', 'R$ 301 a R$ 600', 'Mais de R$ 600'];
 const TIPOS = { conta: 'Conta de luz', frente: 'CNH/RG: frente', verso: 'CNH/RG: verso' };
-const PASSOS = ['inicio', 'valor', 'docs', 'whats'];
+const PASSOS = ['inicio', 'valor', 'titular', 'docs', 'whats', 'valor-nao', 'titular-nao']; // os dois últimos são de quem foi barrado
 const diaDe = ms => new Date(ms).toLocaleDateString('sv-SE', { timeZone: 'America/Fortaleza' });
 const somarPasso = (passo, dia = diaDe(Date.now())) => q('INSERT INTO visitas VALUES (?, ?, 1) ON CONFLICT (dia, passo) DO UPDATE SET n = n + 1').run(dia, passo);
 // Uma vez só: descarta as visitas dos testes de publicação. Ficam as de quem enviou, que passou por todas as telas.
 if (q('PRAGMA user_version').get().user_version < 1) transacao(() => {
   db.exec('DELETE FROM visitas');
-  for (const l of q('SELECT criado FROM leads').all()) for (const p of [...PASSOS, 'enviou']) somarPasso(p, diaDe(l.criado));
+  for (const l of q('SELECT criado FROM leads').all()) for (const p of ['inicio', 'valor', 'titular', 'docs', 'whats', 'enviou']) somarPasso(p, diaDe(l.criado));
   db.exec('PRAGMA user_version = 1');
 });
 
