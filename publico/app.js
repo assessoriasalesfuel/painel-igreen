@@ -33,7 +33,7 @@
   }
   let tempoAviso;
   const avisar = t => { caixaAviso.textContent = t; clearTimeout(tempoAviso); tempoAviso = setTimeout(() => caixaAviso.textContent = '', 2500); };
-  const estado = { email: null, leads: [], visitas: [], exemplo: false, dias: 30, busca: '', conta: '', etapa: '', movel: '', lista: false };
+  const estado = { email: null, leads: [], visitas: [], dias: 30, busca: '', conta: '', etapa: '', movel: '', lista: false };
   try { estado.lista = localStorage.painelLista === 'sim'; } catch {}
   const FAIXAS = ['R$ 130 a R$ 300', 'R$ 301 a R$ 600', 'Mais de R$ 600'];
 
@@ -72,11 +72,8 @@
     return h('span', { classe: 'prazo' + (min < 0 ? ' vencido' : min < 360 ? ' perto' : '') }, min < 0 ? `Atrasado ${t}` : `Faltam ${t}`);
   }
   const DIA = 864e5;
-  // Com leads de verdade, fala com o servidor; com os exemplos, mexe só na tela.
-  const verLead = id => Exemplos.eh(id) ? Exemplos.ver(id) : pedir('GET', 'leads/' + id);
-  const mudarLead = (id, d) => Exemplos.eh(id) ? Exemplos.mudar(id, d) : pedir('PATCH', 'leads/' + id, d);
-  const conversar = (l, props, ...filhos) => h('a', { ...props, href: 'https://wa.me/' + l.whatsapp, target: '_blank', rel: 'noopener noreferrer', draggable: 'false', onclick: e => { e.stopPropagation(); if (Exemplos.eh(l.id)) { e.preventDefault(); avisar('Este lead é só um exemplo'); } } }, ...filhos);
-  const faixaExemplo = () => estado.exemplo && h('p', { classe: 'faixa-exemplo' }, h('b', {}, 'Exemplo'), 'Estes leads são fictícios. Eles somem quando chegar o primeiro de verdade.');
+  const verLead = id => pedir('GET', 'leads/' + id), mudarLead = (id, d) => pedir('PATCH', 'leads/' + id, d);
+  const conversar = (l, props, ...filhos) => h('a', { ...props, href: 'https://wa.me/' + l.whatsapp, target: '_blank', rel: 'noopener noreferrer', draggable: 'false', onclick: e => { e.stopPropagation(); } }, ...filhos);
   const etapa = s => h('span', { classe: 'etapa ' + s }, ETAPAS[s]);
 
   // ---------- entrada
@@ -170,9 +167,7 @@
   }
   async function carregarLeads() {
     const [leads, visitas] = await Promise.all([pedir('GET', 'leads'), pedir('GET', 'visitas')]);
-    estado.exemplo = !leads.length;
-    estado.leads = estado.exemplo ? Exemplos.leads : leads;
-    estado.visitas = estado.exemplo ? Exemplos.visitas : visitas;
+    estado.leads = leads; estado.visitas = visitas;
     const n = leads.filter(l => l.status === 'novo').length;
     contador.textContent = n; contador.hidden = !n;
     contador.setAttribute('aria-label', n + ' novos');
@@ -211,7 +206,7 @@
       const ok = noPeriodo.filter(l => l.status === 'aprovado').length, decididos = ok + noPeriodo.filter(l => l.status === 'reprovado').length;
       const respostas = noPeriodo.filter(l => l.respondido).map(l => l.respondido - l.criado), media = respostas.reduce((a, b) => a + b, 0) / respostas.length / 36e5;
       const dif = noPeriodo.length - anterior, nestes = `nos últimos ${estado.dias} dias`;
-      recado.replaceChildren(faixaExemplo() || h('p', {}, atrasados ? `${plural(atrasados, 'lead passou', 'leads passaram')} de 24 horas sem resposta.` : abertos.length ? `${plural(abertos.length, 'lead espera', 'leads esperam')} sua resposta.` : 'Tudo respondido.'));
+      recado.replaceChildren(h('p', {}, !L.length ? 'Nenhum lead ainda. Eles chegam aqui assim que alguém enviar o quiz.' : atrasados ? `${plural(atrasados, 'lead passou', 'leads passaram')} de 24 horas sem resposta.` : abertos.length ? `${plural(abertos.length, 'lead espera', 'leads esperam')} sua resposta.` : 'Tudo respondido.'));
 
       const indicador = (rotulo, valor, nota, tom, abrir) => h(abrir ? 'button' : 'div', { classe: 'cartao indicador', onclick: abrir }, h('span', { classe: 'rotulo' }, rotulo), h('strong', { classe: tom || '' }, valor), h('span', { classe: 'nota' }, nota));
       const indicadores = h('section', { classe: 'indicadores', 'aria-label': 'Resumo' },
@@ -299,20 +294,20 @@
   }
   const seletor = (rotulo, valor, opcoes, mudar) => h('select', { 'aria-label': rotulo, onchange: e => mudar(e.target.value) }, opcoes.map(([v, t]) => h('option', { value: v, selected: v === valor }, t)));
   function telaLeads() {
-    const recado = h('div'), area = h('div', { classe: 'area-leads' });
+    const area = h('div', { classe: 'area-leads' });
     const busca = h('input', { classe: 'busca', type: 'search', placeholder: 'Buscar por nome ou número', 'aria-label': 'Buscar por nome ou número', value: estado.busca, oninput: e => { estado.busca = e.target.value; pintar(); } });
     const conta = seletor('Conta de luz', estado.conta, [['', 'Qualquer conta'], ...FAIXAS.map(f => [f, f])], v => { estado.conta = v; pintar(); });
     const etapaSel = seletor('Etapa', estado.etapa, [['', 'Todas as etapas'], ...Object.entries(ETAPAS)], v => { estado.etapa = v; pintar(); });
     const ver = h('div', { classe: 'alternar', role: 'group', 'aria-label': 'Como mostrar' }, [[false, 'quadro', 'Quadro'], [true, 'lista', 'Lista']].map(([v, ic, t]) =>
       h('button', { 'data-v': String(v), onclick: () => { estado.lista = v; try { localStorage.painelLista = v ? 'sim' : 'nao'; } catch {} pintar(); } }, icone(ic), t)));
-    conteudo.replaceChildren(h('h1', { classe: 'so-leitor' }, 'Leads'), h('div', { classe: 'barra-topo filtros' }, busca, conta, etapaSel, ver), recado, area);
+    conteudo.replaceChildren(h('h1', { classe: 'so-leitor' }, 'Leads'), h('div', { classe: 'barra-topo filtros' }, busca, conta, etapaSel, ver), area);
     const VAZIO = { novo: 'Os envios do quiz chegam aqui', analise: 'Arraste para cá ao começar a conferir', falta: 'Quem precisa mandar algo de novo', aprovado: 'Quem virou cliente', reprovado: 'Quem não passou na análise' };
     async function mover(id, s) {
       const l = estado.leads.find(x => x.id === id);
       if (!l || l.status === s) return;
       const antes = l.status;
-      if (!Exemplos.eh(id)) { l.status = s; pintar(); }
-      try { const p = mudarLead(id, { status: s }); if (Exemplos.eh(id)) pintar(); await p; await carregarLeads(); } catch (e) { l.status = antes; avisar(e.message); }
+      l.status = s; pintar();
+      try { await mudarLead(id, { status: s }); await carregarLeads(); } catch (e) { l.status = antes; avisar(e.message); }
       pintar();
     }
     const ordem = s => aberto({ status: s }) ? porUrgencia : (a, b) => (b.respondido || b.criado) - (a.respondido || a.criado);
@@ -342,7 +337,6 @@
     }
     function pintar() {
       if (document.querySelector('.card.arrastando')) return; // não mexe no quadro no meio de um arraste
-      recado.replaceChildren(faixaExemplo() || '');
       ver.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === String(estado.lista))));
       etapaSel.hidden = !estado.lista;
       const t = estado.busca.trim().toLowerCase(), num = t.replace(/\D/g, '');
@@ -391,7 +385,7 @@
     function dialogoExcluir() {
       const erro = h('p', { classe: 'erro', role: 'alert' });
       const dlg = h('dialog', { onclose: () => dlg.remove() }, h('form', { onsubmit: enviarForm(async () => {
-        if (Exemplos.eh(id)) Exemplos.tirar(id); else await pedir('DELETE', 'leads/' + id);
+        await pedir('DELETE', 'leads/' + id);
         dlg.close(); await carregarLeads(); location.hash = '#/leads'; avisar('Lead excluído');
       }, erro) },
         h('h2', {}, 'Excluir este lead?'), h('p', { classe: 'suave' }, 'Os dados e os documentos são apagados de vez. Não dá para recuperar.'), erro,
@@ -403,7 +397,7 @@
     let tipo = 'conta', zoom = 1, giro = 0, vigia;
     function pintarVisor() {
       if (vigia) vigia.disconnect();
-      const d = l.docs.find(x => x.tipo === tipo), base = `/api/leads/${id}/doc/${tipo}`, src = d && d.src || base + '?v=' + (d ? d.arquivo : ''), foto = !!d && /jpeg|png|webp/.test(d.mime);
+      const d = l.docs.find(x => x.tipo === tipo), base = `/api/leads/${id}/doc/${tipo}`, src = base + '?v=' + (d ? d.arquivo : ''), foto = !!d && /jpeg|png|webp/.test(d.mime);
       const palco = h('div', { classe: 'palco', tabindex: '0' });
       let encaixar = () => {};
       if (foto) {
@@ -431,8 +425,8 @@
         palco,
         h('div', { classe: 'visor-pe' },
           foto && [acao('menos', 'Diminuir', () => aplicarZoom(1 / 1.5)), acao('mais', 'Aumentar', () => aplicarZoom(1.5)), acao('girar', 'Girar', () => { giro = (giro + 90) % 360; encaixar(); })],
-          h('span', { classe: 'meio' }), arquivo, !Exemplos.eh(id) && acao('trocar', 'Trocar por outro arquivo', () => arquivo.click()),
-          d && h('a', { classe: 'icone', href: d.src || base + '?baixar', download: d.src ? 'exemplo.jpg' : true, 'aria-label': 'Baixar', title: 'Baixar' }, icone('baixar'))));
+          h('span', { classe: 'meio' }), arquivo, acao('trocar', 'Trocar por outro arquivo', () => arquivo.click()),
+          d && h('a', { classe: 'icone', href: base + '?baixar', download: true, 'aria-label': 'Baixar', title: 'Baixar' }, icone('baixar'))));
     }
 
     // Dados: salvam sozinhos e têm botão de copiar
@@ -477,7 +471,7 @@
   function navegar() {
     if (!estado.email) return;
     document.querySelectorAll('dialog').forEach(d => d.close());
-    const r = location.hash, id = (/^#\/lead\/([0-9a-f-]{36}|exemplo-\d+)$/.exec(r) || [])[1], menu = id || r === '#/leads' ? 'leads' : 'visao';
+    const r = location.hash, id = (/^#\/lead\/([0-9a-f-]{36})$/.exec(r) || [])[1], menu = id || r === '#/leads' ? 'leads' : 'visao';
     document.querySelectorAll('[data-item]').forEach(i => i.dataset.item === menu ? i.setAttribute('aria-current', 'page') : i.removeAttribute('aria-current'));
     redesenhar = () => {}; conteudo.scrollTop = 0;
     if (id) telaLead(id); else if (menu === 'leads') telaLeads(); else telaVisao();
@@ -485,12 +479,11 @@
   addEventListener('hashchange', navegar);
   setInterval(async () => { // leads novos aparecem sozinhos
     if (!estado.email) return;
-    const eraExemplo = estado.exemplo, antes = new Set(estado.leads.map(l => l.id));
+    const antes = new Set(estado.leads.map(l => l.id));
     try { await carregarLeads(); } catch { return; }
-    const n = estado.exemplo ? 0 : estado.leads.filter(l => !antes.has(l.id)).length;
+    const n = estado.leads.filter(l => !antes.has(l.id)).length;
     if (n) avisar(n === 1 ? 'Chegou um lead novo' : `Chegaram ${n} leads novos`);
-    if (eraExemplo && !estado.exemplo && location.hash.includes('exemplo-')) location.hash = '#/leads';
-    else redesenhar();
+    redesenhar();
   }, 15000);
   async function iniciar() {
     let e;

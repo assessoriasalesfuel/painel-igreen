@@ -53,7 +53,7 @@ const TIPOS = { conta: 'Conta de luz', frente: 'CNH/RG: frente', verso: 'CNH/RG:
 const PASSOS = ['inicio', 'valor', 'docs', 'whats'];
 
 // ---------- utilidades
-class Falha extends Error { constructor(codigo, texto) { super(texto); this.codigo = codigo; } }
+class Falha extends Error { constructor(codigo, texto, extra) { super(texto); this.codigo = codigo; this.extra = extra; } }
 const sha = t => crypto.createHash('sha256').update(t).digest('hex');
 const lerCorpo = (req, max) => new Promise((ok, nao) => {
   const partes = []; let n = 0;
@@ -195,9 +195,9 @@ async function gravarLead(req) {
   const docs = {};
   for (const t in TIPOS) {
     const a = f.get(t);
-    if (!a || typeof a === 'string' || a.size > 10 * MB) throw new Falha(400, 'Documento inválido.');
+    if (!a || typeof a === 'string' || a.size > 10 * MB) throw new Falha(400, 'Documento inválido.', { documento: t });
     docs[t] = Buffer.from(await a.arrayBuffer());
-    if (!tipoReal(docs[t])) throw new Falha(400, 'Documento inválido.');
+    if (!tipoReal(docs[t])) throw new Falha(400, 'Documento inválido.', { documento: t });
   }
   const id = crypto.randomUUID();
   try {
@@ -326,7 +326,7 @@ async function api(req, res, url) {
   throw new Falha(405, 'Não permitido.');
 }
 
-const PUBLICOS = { '/': ['index.html', 'text/html; charset=utf-8'], '/app.js': ['app.js', 'text/javascript; charset=utf-8'], '/exemplos.js': ['exemplos.js', 'text/javascript; charset=utf-8'], '/estilo.css': ['estilo.css', 'text/css; charset=utf-8'], '/seta.svg': ['seta.svg', 'image/svg+xml'], '/g.webp': ['g.webp', 'image/webp'], '/icone.png': ['icone.png', 'image/png'] };
+const PUBLICOS = { '/': ['index.html', 'text/html; charset=utf-8'], '/app.js': ['app.js', 'text/javascript; charset=utf-8'], '/estilo.css': ['estilo.css', 'text/css; charset=utf-8'], '/seta.svg': ['seta.svg', 'image/svg+xml'], '/g.webp': ['g.webp', 'image/webp'], '/icone.png': ['icone.png', 'image/png'] };
 const servidor = http.createServer(async (req, res) => {
   if (req.url === '/saude') { res.writeHead(200); return res.end('ok'); } // usado pela VPS para saber se está no ar
   if (ONLINE) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
@@ -342,7 +342,7 @@ const servidor = http.createServer(async (req, res) => {
     // Únicas portas abertas ao quiz: só recebem, não devolvem nenhum dado.
     if (url.pathname === '/envio' || url.pathname === '/passo') {
       if (!ORIGENS_QUIZ.includes(origem)) throw new Falha(403, 'Origem não permitida.');
-      res.setHeader('Access-Control-Allow-Origin', origem); res.setHeader('Vary', 'Origin');
+      res.setHeader('Access-Control-Allow-Origin', origem); res.setHeader('Vary', 'Origin'); res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
       if (req.method !== 'POST') throw new Falha(405, 'Não permitido.');
       await (url.pathname === '/envio' ? receberLead : contarPasso)(req);
       return json(200, { ok: true });
@@ -357,7 +357,8 @@ const servidor = http.createServer(async (req, res) => {
     res.writeHead(200, { 'Content-Type': p[1] }); res.end(fs.readFileSync(path.join(__dirname, 'publico', p[0])));
   } catch (e) {
     if (!(e instanceof Falha)) console.error(new Date().toISOString(), e);
-    json(e.codigo && e instanceof Falha ? e.codigo : 500, { erro: e instanceof Falha ? e.message : 'Algo deu errado. Tente de novo.' });
+    else if (req.url === '/envio') console.warn(new Date().toISOString(), 'Envio do quiz recusado:', e.message, e.extra ? e.extra.documento : ''); // sem dados da pessoa
+    json(e.codigo && e instanceof Falha ? e.codigo : 500, { erro: e instanceof Falha ? e.message : 'Algo deu errado. Tente de novo.', ...e.extra });
   }
 });
 servidor.on('error', e => { console.error(e.code === 'EADDRINUSE' ? 'O painel já está aberto. Pode fechar esta janela.' : e); process.exit(1); });
