@@ -18,6 +18,7 @@ Dois cliques em `Abrir painel.bat`. Precisa do Node 24 ou mais novo.
 | `PAINEL_URL` | `https://painel.seudominio.com.br` | Endereço do painel. Obrigatória |
 | `FUNIL_URL` | `https://desconto.seudominio.com.br` | Endereço do quiz, o único que pode enviar leads. Se tiver mais de um, separe por vírgula |
 | `CODIGO_INICIAL` | um código seu, com 10 caracteres ou mais | Pedido uma vez, para criar o acesso |
+| `CODIGO_NO_LOGIN` | `sim` | Opcional. Pede também o código do Google Authenticator para entrar |
 
 7. **No serviço do funil**, preencha `DESTINO` com o endereço do painel e `/envio` no fim: `https://painel.seudominio.com.br/envio`. Implante de novo.
 
@@ -29,5 +30,5 @@ Use apenas **uma** réplica do serviço.
 - **Restaurar:** pare o serviço, apague `painel.db`, `painel.db-wal` e `painel.db-shm` de `/dados`, extraia o arquivo `.tar` dentro de `/dados` e inicie o serviço.
 
 ## Perdi o acesso
-- **Sem o celular:** entre com a senha e um código de reserva.
-- **Sem a senha ou sem os códigos:** no console do serviço, rode `node servidor.js --refazer-acesso`, abra o painel e crie o acesso de novo com o `CODIGO_INICIAL`. Os leads continuam guardados.
+- **Com o código do celular ligado e sem o aparelho:** entre com a senha e um código de reserva.
+- **Sem a senha:** no console do serviço, rode `node servidor.js --refazer-acesso`, abra o painel e crie o acesso de novo com o `CODIGO_INICIAL`. Os leads continuam guardados.

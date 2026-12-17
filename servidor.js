@@ -16,6 +16,8 @@ const ANFITRIOES = ONLINE ? [ENDERECO.host] : [`localhost:${PORTA}`, `127.0.0.1:
 const ORIGENS_PAINEL = ONLINE ? [ENDERECO.origin] : ANFITRIOES.map(a => 'http://' + a);
 const COOKIE = ONLINE ? '__Host-painel' : 'painel_' + PORTA, HORAS_SESSAO = 12, MB = 1024 * 1024, SENHA_MIN = ONLINE ? 8 : 6;
 const COOKIE_REGRAS = `HttpOnly; SameSite=Strict; Path=/${ONLINE ? '; Secure' : ''}`;
+// Código do celular no login: desligado por escolha do dono. Para ligar, CODIGO_NO_LOGIN=sim na VPS.
+const COM_CODIGO = ONLINE && (process.env.CODIGO_NO_LOGIN || '').trim().toLowerCase() === 'sim';
 // Atrás do proxy da VPS, o endereço de quem acessa é o último que o proxy anotou.
 const ipDe = req => ONLINE && req.headers['x-forwarded-for'] ? req.headers['x-forwarded-for'].split(',').at(-1).trim() : req.socket.remoteAddress;
 
@@ -102,7 +104,7 @@ function abrirSessao(res, id) {
   q('INSERT INTO sessoes VALUES (?, ?, ?)').run(sha(t), id, Date.now() + HORAS_SESSAO * 36e5);
   res.setHeader('Set-Cookie', `${COOKIE}=${t}; ${COOKIE_REGRAS}; Max-Age=${HORAS_SESSAO * 3600}`);
 }
-// Na internet, a senha certa só abre a segunda etapa: o código do celular.
+// Com CODIGO_NO_LOGIN ligado, a senha certa só abre a segunda etapa: o código do celular.
 const etapas = new Map();
 function segundaEtapa(u) {
   for (const [k, e] of etapas) if (e.expira < Date.now()) etapas.delete(k);
@@ -243,7 +245,7 @@ async function api(req, res, url) {
     const sal = crypto.randomBytes(16).toString('hex'), hash = await gerarHash(senha, sal);
     if (q('SELECT 1 FROM usuarios').get()) throw new Falha(403, 'O acesso já foi criado.');
     const id = q('INSERT INTO usuarios (email, sal, hash) VALUES (?, ?, ?)').run(email, sal, hash).lastInsertRowid;
-    if (ONLINE) return segundaEtapa({ id });
+    if (COM_CODIGO) return segundaEtapa({ id });
     abrirSessao(res, id);
     return { ok: true };
   }
@@ -254,7 +256,7 @@ async function api(req, res, url) {
     const u = q('SELECT * FROM usuarios WHERE email = ?').get(email);
     if (!await conferirSenha(u, String(senha))) throw new Falha(401, 'E-mail ou senha incorretos.');
     baldes.delete(chave);
-    if (ONLINE) return segundaEtapa(u);
+    if (COM_CODIGO) return segundaEtapa(u);
     abrirSessao(res, u.id);
     return { ok: true };
   }
