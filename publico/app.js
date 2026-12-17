@@ -229,12 +229,12 @@
 
       // Caminho no quiz
       const de = inicio.toLocaleDateString('sv-SE'), v = p => estado.visitas.filter(x => x.passo === p && x.dia >= de).reduce((a, x) => a + x.n, 0);
-      const passos = [['Abriram', v('inicio')], ['Começaram', v('valor')], ['Se qualificaram', v('docs')], ['Anexaram documentos', v('whats')], ['Enviaram', noPeriodo.length]];
+      const passos = [['Abriram', v('inicio')], ['Começaram', v('valor')], ['Se qualificaram', v('docs')], ['Anexaram documentos', v('whats')], ['Enviaram', v('enviou')]];
       const total = passos[0][1];
       let pior = 0, perda = 0;
       passos.forEach(([, n], i) => { if (i && passos[i - 1][1] - n > perda) { perda = passos[i - 1][1] - n; pior = i; } });
       const caminho = total
-        ? bloco('Caminho no quiz', { numero: Math.round(Math.min(1, noPeriodo.length / total) * 100) + '%', detalhe: 'de quem abre envia os documentos' }, deitadas(passos.map(([nome, n]) => ({ nome, n })), total),
+        ? bloco('Caminho no quiz', { numero: Math.round(Math.min(1, passos[4][1] / total) * 100) + '%', detalhe: 'de quem abre envia os documentos' }, deitadas(passos.map(([nome, n]) => ({ nome, n })), total),
           total >= 10 && pior > 0 && h('p', { classe: 'leitura' }, `A maior perda é antes de “${passos[pior][0]}”: ${plural(perda, 'pessoa parou', 'pessoas pararam')} ali.`))
         : bloco('Caminho no quiz', {}, h('p', { classe: 'suave' }, 'Os números aparecem assim que alguém abrir o quiz.'));
 

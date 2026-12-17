@@ -51,6 +51,14 @@ const STATUS = { novo: 'Novo', analise: 'Em análise', falta: 'Falta documento',
 const FAIXAS = ['R$ 130 a R$ 300', 'R$ 301 a R$ 600', 'Mais de R$ 600'];
 const TIPOS = { conta: 'Conta de luz', frente: 'CNH/RG: frente', verso: 'CNH/RG: verso' };
 const PASSOS = ['inicio', 'valor', 'docs', 'whats'];
+const diaDe = ms => new Date(ms).toLocaleDateString('sv-SE', { timeZone: 'America/Fortaleza' });
+const somarPasso = (passo, dia = diaDe(Date.now())) => q('INSERT INTO visitas VALUES (?, ?, 1) ON CONFLICT (dia, passo) DO UPDATE SET n = n + 1').run(dia, passo);
+// Uma vez só: descarta as visitas dos testes de publicação. Ficam as de quem enviou, que passou por todas as telas.
+if (q('PRAGMA user_version').get().user_version < 1) transacao(() => {
+  db.exec('DELETE FROM visitas');
+  for (const l of q('SELECT criado FROM leads').all()) for (const p of [...PASSOS, 'enviou']) somarPasso(p, diaDe(l.criado));
+  db.exec('PRAGMA user_version = 1');
+});
 
 // ---------- utilidades
 class Falha extends Error { constructor(codigo, texto, extra) { super(texto); this.codigo = codigo; this.extra = extra; } }
@@ -205,6 +213,7 @@ async function gravarLead(req) {
       q('INSERT INTO leads (id, envio, whatsapp, faixa, avisos, criado) VALUES (?, ?, ?, ?, ?, ?)').run(id, envio, whatsapp, faixa, campo('avisos').slice(0, 200), Date.now());
       for (const t in docs) q('INSERT INTO docs VALUES (?, ?, ?, ?)').run(id, t, ...guardarDoc(id, t, docs[t]));
       anotar(id, 'Enviou pelo quiz');
+      if (campo('teste') !== 'sim') somarPasso('enviou');
     });
   } catch (e) {
     fs.rmSync(path.join(PASTA_DOCS, id), { recursive: true, force: true });
@@ -221,8 +230,7 @@ async function contarPasso(req) {
   limitar('passo ' + ipDe(req), 2000, 60);
   const passo = (await lerCorpo(req, 64)).toString();
   if (!PASSOS.includes(passo)) throw new Falha(400, 'Envio inválido.');
-  const dia = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Fortaleza' });
-  q('INSERT INTO visitas VALUES (?, ?, 1) ON CONFLICT (dia, passo) DO UPDATE SET n = n + 1').run(dia, passo);
+  somarPasso(passo);
 }
 
 // ---------- rotas
