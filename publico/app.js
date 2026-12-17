@@ -140,7 +140,7 @@
     estado.email = null; estado.leads = []; location.hash = '#/'; telaEntrada();
   }
   function dialogoConta() {
-    const e1 = h('p', { classe: 'erro', role: 'alert' }), e2 = h('p', { classe: 'erro', role: 'alert' });
+    const e3 = h('p', { classe: 'erro', role: 'alert' }), e1 = h('p', { classe: 'erro', role: 'alert' }), e2 = h('p', { classe: 'erro', role: 'alert' });
     const senha = (n, t, ac) => campo(t, { name: n, type: 'password', autocomplete: ac, required: true, minlength: n === 'nova' ? estado.senhaMin : null });
     const dlg = h('dialog', { onclose: () => dlg.remove() },
       h('div', { classe: 'conta-topo' }, h('div', {}, h('h2', {}, 'Conta'), h('p', { classe: 'suave' }, estado.email)), h('button', { classe: 'botao calmo', onclick: () => dlg.close() }, 'Fechar')),
@@ -151,7 +151,11 @@
       h('form', { onsubmit: enviarForm(async (d, f) => {
         const { chave } = await pedir('POST', 'copia', { atual: d.atual }); f.reset();
         h('a', { href: '/api/copia?chave=' + chave, download: true }).click(); avisar('Baixando a cópia');
-      }, e2) }, h('h3', {}, 'Cópia de segurança'), h('p', { classe: 'suave' }, 'Baixa todos os leads e documentos em um arquivo. Guarde em um lugar protegido.'), senha('atual', 'Sua senha', 'current-password'), e2, h('button', { classe: 'botao calmo' }, icone('baixar'), 'Baixar cópia')));
+      }, e2) }, h('h3', {}, 'Cópia de segurança'), h('p', { classe: 'suave' }, 'Baixa todos os leads e documentos em um arquivo. Guarde em um lugar protegido.'), senha('atual', 'Sua senha', 'current-password'), e2, h('button', { classe: 'botao calmo' }, icone('baixar'), 'Baixar cópia')),
+      h('details', { classe: 'zerar' }, h('summary', {}, 'Zerar o painel'), h('form', { onsubmit: enviarForm(async d => {
+        await pedir('POST', 'zerar', { atual: d.atual, confirma: d.confirma.trim().toUpperCase() });
+        dlg.close(); await carregarLeads(); location.hash = '#/'; navegar(); avisar('Painel zerado');
+      }, e3) }, h('p', { classe: 'suave' }, `Apaga ${estado.leads.length ? plural(estado.leads.length, 'lead', 'leads') + ' com os documentos e' : ''} todas as contagens do funil. Seu acesso continua. Não dá para desfazer.`), senha('atual', 'Sua senha', 'current-password'), campo('Digite ZERAR para confirmar', { name: 'confirma', autocomplete: 'off', required: true, pattern: '\\s*[Zz][Ee][Rr][Aa][Rr]\\s*', title: 'Digite a palavra ZERAR' }), e3, h('button', { classe: 'botao perigo' }, icone('lixo'), 'Apagar tudo'))));
     document.body.append(dlg); dlg.showModal();
   }
   function estrutura() {
@@ -190,20 +194,10 @@
       if (d.docs && !d.titular) { antigo = true; d.titular = d.docs; } // antes de o quiz contar a pergunta do titular
       for (const k in t) t[k] += d[k] || 0;
     }
-    const aprovados = estado.leads.filter(l => l.criado >= +inicio && (!ate || l.criado < +ate) && l.status === 'aprovado').length;
-    return { ...t, antigo, aprovados, etapas: [
-      { nome: 'Acessaram o funil', resumo: 'Acessaram', n: t.inicio },
-      { nome: 'Começaram o quiz', resumo: 'Começaram', n: t.valor, onde: 'na primeira página' },
-      { nome: 'Pagam R$ 130 ou mais', n: t.titular, onde: 'na pergunta do valor da conta' },
-      { nome: 'São titulares da conta', resumo: 'Se qualificaram', n: t.docs, onde: 'na pergunta do titular' },
-      { nome: 'Anexaram os documentos', resumo: 'Anexaram documentos', n: t.whats, onde: 'no envio dos documentos' },
-      { nome: 'Enviaram o pedido', resumo: 'Enviaram', n: t.enviou, onde: 'na tela do WhatsApp' },
+    return { ...t, antigo, etapas: [
+      ['Acessaram o funil', t.inicio], ['Começaram o quiz', t.valor], ['Pagam R$ 130 ou mais', t.titular],
+      ['São titulares da conta', t.docs], ['Anexaram os documentos', t.whats], ['Enviaram o pedido', t.enviou],
     ] };
-  }
-  function maiorPerda(etapas) {
-    let pior = null;
-    etapas.forEach((e, i) => { const n = i ? etapas[i - 1].n - e.n : 0; if (n > 0 && (!pior || n > pior.n)) pior = { n, onde: e.onde, i }; });
-    return pior;
   }
   const meiaNoite = (atras = 0) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - atras); return d; };
   const cartaoNumero = (rotulo, valor, nota, tom) => h('div', { classe: 'cartao indicador' }, h('span', { classe: 'rotulo' }, rotulo), h('strong', { classe: tom || '' }, valor), h('span', { classe: 'nota' }, nota));
@@ -214,22 +208,21 @@
     conteudo.replaceChildren(h('h1', { classe: 'so-leitor' }, 'Funil de conversão'), h('div', { classe: 'barra-topo' }, recado, periodo), corpo);
     function pintar() {
       const N = estado.diasFunil, inicio = meiaNoite(N - 1), c = contarFunil(inicio), ant = contarFunil(meiaNoite(2 * N - 1), inicio), total = c.inicio, E = c.etapas;
-      const nestes = N === 1 ? 'hoje' : `nos últimos ${N} dias`, antes = N === 1 ? 'ontem' : 'no período anterior';
-      recado.replaceChildren(h('p', {}, total ? c.enviou ? `De cada 100 pessoas que acessam, ${c.enviou / total < .01 ? 'menos de 1 envia' : c.enviou / total < .015 ? '1 envia' : Math.min(100, Math.round(c.enviou / total * 100)) + ' enviam'} os documentos.` : `Ninguém enviou os documentos ${nestes}.` : `Ninguém acessou o funil ${nestes}.`));
-      const dif = total - ant.inicio;
+      recado.replaceChildren(h('p', {}, 'Da abertura do funil até o envio dos documentos.'));
+      const antes = N === 1 ? 'ontem' : 'no período anterior', dif = ant.inicio ? Math.round((total / ant.inicio - 1) * 100) : null;
       const indicadores = h('section', { classe: 'indicadores', 'aria-label': 'Resumo' },
-        cartaoNumero('Acessos', total.toLocaleString('pt-BR'), !ant.inicio ? 'Sem dados ' + (N === 1 ? 'de ontem' : 'do período anterior') : !dif ? 'Igual a ' + (N === 1 ? 'ontem' : 'antes') : `${Math.abs(dif).toLocaleString('pt-BR')} ${dif > 0 ? 'a mais' : 'a menos'} que ${antes}`),
-        cartaoNumero('Taxa de conversão', porcento(c.enviou, total), ant.inicio ? `Era ${porcento(ant.enviou, ant.inicio)} ${antes}` : 'De quem acessa até enviar', c.enviou ? 'bom' : ''),
-        cartaoNumero('Se qualificaram', porcento(c.docs, total), plural(c.docs, 'pessoa dentro das regras', 'pessoas dentro das regras')),
-        cartaoNumero('Enviaram o pedido', c.enviou.toLocaleString('pt-BR'), c.aprovados ? plural(c.aprovados, 'já foi aprovado', 'já foram aprovados') : 'Nenhum aprovado ainda'));
+        cartaoNumero('Taxa de conversão', porcento(c.enviou, total), ant.inicio ? `De quem acessa até enviar. Era ${porcento(ant.enviou, ant.inicio)} ${antes}` : 'De quem acessa até enviar', c.enviou ? 'bom' : ''),
+        cartaoNumero('Público certo', porcento(c.docs, total), 'Dos acessos, quem é titular e paga R$ 130 ou mais'),
+        cartaoNumero('Variação de acessos', dif == null ? '–' : (dif > 0 ? '+' : '') + dif + '%', dif == null ? 'Sem período anterior para comparar' : N === 1 ? 'Em relação a ontem' : `Em relação aos ${N} dias anteriores`));
       if (!total && !c.enviou) return corpo.replaceChildren(indicadores, h('div', { classe: 'cartao nada' }, h('p', { classe: 'suave' }, 'As etapas aparecem aqui assim que alguém abrir o quiz.')));
 
-      const pior = maiorPerda(E), base = Math.max(1, ...E.map(e => e.n));
-      const passos = h('ol', { classe: 'funil' }, E.map((e, i) => {
-        const a = i && E[i - 1].n, barra = h('i', {}); barra.style.width = e.n / base * 100 + '%';
-        return h('li', { classe: pior && pior.i === i ? 'pior' : '' },
-          i > 0 && h('p', { classe: 'passagem' }, a ? [h('b', {}, porcento(e.n, a)), ' seguiram', a > e.n && h('span', {}, `${plural(a - e.n, 'pessoa parou', 'pessoas pararam')} ${e.onde}`)] : h('span', {}, 'Ninguém chegou até aqui')),
-          h('div', { classe: 'degrau' }, h('span', { classe: 'nome' }, e.nome), h('b', {}, e.n.toLocaleString('pt-BR')), h('small', {}, porcento(e.n, total)), h('span', { classe: 'trilho' }, barra)));
+      // A etapa em que menos gente segue adiante ganha destaque
+      const base = Math.max(1, ...E.map(e => e[1])), taxa = E.map(([, n], i) => i && E[i - 1][1] ? n / E[i - 1][1] : 1), menor = Math.min(...taxa);
+      const passos = h('ol', { classe: 'funil' }, E.map(([nome, n], i) => {
+        const barra = h('i', {}), pior = menor < 1 && taxa[i] === menor && i === taxa.indexOf(menor); barra.style.width = n / base * 100 + '%';
+        return h('li', { classe: pior ? 'pior' : '' },
+          i > 0 && h('p', { classe: 'passagem' }, E[i - 1][1] ? [h('b', {}, porcento(n, E[i - 1][1])), ' seguiram', pior && h('span', {}, 'É a etapa que mais trava')] : 'Ninguém chegou até aqui'),
+          h('div', { classe: 'degrau' }, h('span', { classe: 'nome' }, nome), h('b', {}, n.toLocaleString('pt-BR')), h('span', { classe: 'trilho' }, barra)));
       }));
       const funil = bloco('Etapas do funil', { classe: 'largo' }, passos, c.antigo && h('p', { classe: 'leitura' }, 'Este período tem dias em que o quiz ainda não contava a pergunta do titular em separado. Neles, quem foi barrado por ela aparece na pergunta do valor.'));
 
@@ -243,7 +236,7 @@
         { nome: 'Pararam nos documentos', n: resto(c.docs, c.whats, 0) },
         { nome: 'Pararam no WhatsApp', n: resto(c.whats, c.enviou, 0) }];
       const sairam = motivos.reduce((s, m) => s + m.n, 0);
-      const onde = bloco('Onde as pessoas param', { numero: sairam.toLocaleString('pt-BR'), detalhe: sairam === 1 ? 'pessoa não enviou' : 'pessoas não enviaram' }, deitadas(motivos, sairam),
+      const onde = bloco('Por que não enviaram', {}, deitadas(motivos, sairam),
         h('p', { classe: 'leitura' }, 'Em cinza, quem o quiz barrou: não atende às regras. O resto desistiu.'));
 
       // Resultado por dia, ou por semana quando o período é longo
@@ -254,10 +247,10 @@
         linhas.unshift({ ...x, nome: passo > 1 ? `${curto(d)} a ${curto(ult)}` : +d === +meiaNoite() ? 'Hoje' : d.toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' }).replace('.', '') });
       }
       const cheias = linhas.filter(l => l.inicio || l.enviou);
-      const tabela = N > 1 && bloco(passo > 1 ? 'Semana a semana' : 'Dia a dia', { classe: 'todo', detalhe: '' },
+      const tabela = N > 1 && bloco(passo > 1 ? 'Semana a semana' : 'Dia a dia', { classe: 'todo' },
         h('div', { classe: 'rolagem' }, h('table', { classe: 'dias' },
-          h('thead', {}, h('tr', {}, [passo > 1 ? 'Semana' : 'Dia', 'Acessos', 'Começaram', 'Se qualificaram', 'Anexaram', 'Enviaram', 'Conversão'].map(t => h('th', { scope: 'col' }, t)))),
-          h('tbody', {}, cheias.map(l => h('tr', {}, h('th', { scope: 'row' }, l.nome), [l.inicio, l.valor, l.docs, l.whats, l.enviou].map(n => h('td', {}, n.toLocaleString('pt-BR'))), h('td', { classe: l.enviou ? 'bom' : '' }, porcento(l.enviou, l.inicio))))))));
+          h('thead', {}, h('tr', {}, [passo > 1 ? 'Semana' : 'Dia', 'Acessos', 'Começaram', 'Se qualificaram', 'Anexaram', 'Conversão'].map(t => h('th', { scope: 'col' }, t)))),
+          h('tbody', {}, cheias.map(l => h('tr', {}, h('th', { scope: 'row' }, l.nome), [l.inicio, l.valor, l.docs, l.whats].map(n => h('td', {}, n.toLocaleString('pt-BR'))), h('td', { classe: l.enviou ? 'bom' : '' }, porcento(l.enviou, l.inicio))))))));
       corpo.replaceChildren(indicadores, h('div', { classe: 'tercos' }, funil, onde), ...(tabela ? [tabela] : []));
     }
     redesenhar = pintar; pintar();
@@ -267,7 +260,7 @@
   const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
   function bloco(titulo, { numero, detalhe, link, classe = '' } = {}, ...dentro) {
     return h('section', { classe: 'cartao bloco ' + classe },
-      h('header', {}, h('div', {}, h('h2', {}, titulo), numero != null && h('p', { classe: 'destaque' }, h('strong', {}, numero), detalhe && h('span', {}, detalhe))),
+      h('header', {}, h('div', {}, h('h2', {}, titulo), (numero != null || detalhe) && h('p', { classe: 'destaque' }, numero != null && h('strong', {}, numero), detalhe && h('span', {}, detalhe))),
         link && h('a', { classe: 'mais', href: link[1] }, link[0], icone('seta'))),
       ...dentro);
   }
@@ -288,19 +281,16 @@
     function pintar() {
       const hoje = new Date(); hoje.setHours(0, 0, 0, 0);
       const inicio = new Date(hoje); inicio.setDate(inicio.getDate() - estado.dias + 1);
-      const antes = new Date(inicio); antes.setDate(antes.getDate() - estado.dias);
-      const L = estado.leads, noPeriodo = L.filter(l => l.criado >= +inicio), anterior = L.filter(l => l.criado >= +antes && l.criado < +inicio).length;
+      const L = estado.leads, noPeriodo = L.filter(l => l.criado >= +inicio), nestes = `nos últimos ${estado.dias} dias`;
       const abertos = L.filter(aberto).sort(porUrgencia), atrasados = abertos.filter(l => l.criado + DIA < Date.now()).length;
       const ok = noPeriodo.filter(l => l.status === 'aprovado').length, decididos = ok + noPeriodo.filter(l => l.status === 'reprovado').length;
       const respostas = noPeriodo.filter(l => l.respondido).map(l => l.respondido - l.criado), media = respostas.reduce((a, b) => a + b, 0) / respostas.length / 36e5;
-      const dif = noPeriodo.length - anterior, nestes = `nos últimos ${estado.dias} dias`;
-      recado.replaceChildren(h('p', {}, !L.length ? 'Nenhum lead ainda. Eles chegam aqui assim que alguém enviar o quiz.' : atrasados ? `${plural(atrasados, 'lead passou', 'leads passaram')} de 24 horas sem resposta.` : abertos.length ? `${plural(abertos.length, 'lead espera', 'leads esperam')} sua resposta.` : 'Tudo respondido.'));
+      recado.replaceChildren(h('p', {}, 'Atendimento dos leads que enviaram os documentos.'));
 
       const indicador = (rotulo, valor, nota, tom, abrir) => h(abrir ? 'button' : 'div', { classe: 'cartao indicador', onclick: abrir }, h('span', { classe: 'rotulo' }, rotulo), h('strong', { classe: tom || '' }, valor), h('span', { classe: 'nota' }, nota));
       const indicadores = h('section', { classe: 'indicadores', 'aria-label': 'Resumo' },
         indicador('Para responder', String(abertos.length), atrasados ? plural(atrasados, 'passou', 'passaram') + ' de 24 horas' : abertos.length ? 'Todos dentro do prazo' : 'Tudo respondido', atrasados ? 'ruim' : '', () => { estado.lista = false; location.hash = '#/leads'; }),
-        indicador('Leads recebidos', String(noPeriodo.length), !anterior ? nestes[0].toUpperCase() + nestes.slice(1) : !dif ? 'Igual ao período anterior' : `${Math.abs(dif)} ${dif > 0 ? 'a mais' : 'a menos'} que no período anterior`, '', () => abrirLista('')),
-        indicador('Aprovados', String(ok), decididos ? `${Math.round(ok / decididos * 100)}% dos ${decididos} analisados` : 'Nenhum analisado ainda', ok ? 'bom' : '', () => abrirLista('aprovado')),
+        indicador('Taxa de aprovação', porcento(ok, decididos), decididos ? 'Dos leads que você já analisou' : 'Nenhum analisado ainda', ok ? 'bom' : ''),
         indicador('Tempo de resposta', respostas.length ? (media < 1 ? Math.max(1, Math.round(media * 60)) + ' min' : Math.round(media) + 'h') : '–', respostas.length ? 'Em média, do envio à resposta' : 'Nenhuma resposta ainda', media > 24 ? 'ruim' : ''));
 
       // Leads por dia (por semana quando o período é longo)
@@ -310,25 +300,16 @@
         const ult = new Date(Math.min(+fim - 1, +hoje)), n = noPeriodo.filter(l => l.criado >= +d && l.criado < +fim).length;
         barras.push({ n, rotulo: curto(d), nome: passoDias > 1 ? `${curto(d)} a ${curto(ult)}` : d.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit' }) });
       }
-      const pico = barras.reduce((a, b) => b.n > a.n ? b : a, barras[0]);
-      const grafico = bloco(passoDias > 1 ? 'Leads por semana' : 'Leads por dia', { classe: 'largo', numero: plural(noPeriodo.length, 'lead', 'leads'), detalhe: pico.n ? `${nestes}, com pico de ${pico.n} em ${pico.rotulo}` : nestes }, colunas(barras));
-      const etapas = bloco('Leads por etapa', { link: ['Quadro', '#/leads'], numero: String(noPeriodo.length), detalhe: nestes },
+      const grafico = bloco(passoDias > 1 ? 'Leads por semana' : 'Leads por dia', { classe: 'largo', detalhe: nestes[0].toUpperCase() + nestes.slice(1) }, colunas(barras));
+      const etapas = bloco('Leads por etapa', { link: ['Quadro', '#/leads'] },
         deitadas(Object.entries(ETAPAS).map(([k, nome]) => ({ nome, cor: k, n: noPeriodo.filter(l => l.status === k).length, abrir: () => abrirLista(k) })), noPeriodo.length));
 
-      // Caminho no quiz
-      const c = contarFunil(inicio), total = c.etapas[0].n, perda = maiorPerda(c.etapas);
-      const caminho = total
-        ? bloco('Caminho no quiz', { link: ['Ver funil', '#/funil'], numero: porcento(c.enviou, total), detalhe: 'de quem acessa envia os documentos' }, deitadas(c.etapas.filter(e => e.resumo).map(e => ({ nome: e.resumo, n: e.n })), total),
-          total >= 10 && perda && h('p', { classe: 'leitura' }, `A maior perda é ${perda.onde}: ${plural(perda.n, 'pessoa parou', 'pessoas pararam')} ali.`))
-        : bloco('Caminho no quiz', { link: ['Ver funil', '#/funil'] }, h('p', { classe: 'suave' }, 'Os números aparecem assim que alguém abrir o quiz.'));
+      const contas = bloco('Valor da conta de luz', { classe: 'contas' }, deitadas(FAIXAS.map(nome => ({ nome, n: noPeriodo.filter(l => l.faixa === nome).length, abrir: () => abrirLista('', nome) })), noPeriodo.length));
 
-      const altas = noPeriodo.filter(l => l.faixa !== FAIXAS[0]).length;
-      const contas = bloco('Valor da conta de luz', { classe: 'contas', numero: noPeriodo.length ? Math.round(altas / noPeriodo.length * 100) + '%' : '–', detalhe: 'pagam mais de R$ 300 por mês' }, deitadas(FAIXAS.map(nome => ({ nome, n: noPeriodo.filter(l => l.faixa === nome).length, abrir: () => abrirLista('', nome) })), noPeriodo.length));
-
-      const fila = bloco('Responda primeiro', { link: ['Ver todos', '#/leads'] }, abertos.length
+      const fila = bloco('Responda primeiro', { classe: 'largo', link: ['Ver todos', '#/leads'] }, abertos.length
         ? h('div', { classe: 'fila' }, abertos.slice(0, 5).map(l => h('a', { href: '#/lead/' + l.id }, inicial(l), h('span', {}, h('b', {}, l.nome || foneBonito(l.whatsapp)), h('small', {}, l.faixa)), prazo(l))))
         : h('p', { classe: 'suave' }, 'Ninguém esperando. Os próximos leads aparecem aqui.'));
-      corpo.replaceChildren(indicadores, h('div', { classe: 'tercos cresce' }, grafico, etapas), h('div', { classe: 'tercos' }, caminho, contas, fila));
+      corpo.replaceChildren(indicadores, h('div', { classe: 'tercos cresce' }, grafico, etapas), h('div', { classe: 'tercos' }, contas, fila));
     }
     redesenhar = pintar; pintar();
   }

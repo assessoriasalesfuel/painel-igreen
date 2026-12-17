@@ -277,11 +277,17 @@ async function api(req, res, url) {
     res.setHeader('Set-Cookie', `${COOKIE}=; ${COOKIE_REGRAS}; Max-Age=0`);
     return { ok: true };
   }
-  if (rota === 'POST /api/senha' || rota === 'POST /api/copia') { // pedem a senha de novo
+  if (rota === 'POST /api/senha' || rota === 'POST /api/copia' || rota === 'POST /api/zerar') { // pedem a senha de novo
     const d = await lerJson(req); limitar('senha ' + eu.id, 8, 15);
     if (!await conferirSenha(eu, String(d.atual))) throw new Falha(400, 'A senha atual está incorreta.');
     baldes.delete('senha ' + eu.id);
     if (rota.endsWith('copia')) { const chave = crypto.randomBytes(24).toString('hex'); liberadas.set(chave, Date.now() + 60000); return { chave }; }
+    if (rota.endsWith('zerar')) { // apaga leads, documentos e contagens; o acesso e as cópias diárias ficam
+      if (d.confirma !== 'ZERAR') throw new Falha(400, 'Digite ZERAR para confirmar.');
+      transacao(() => db.exec('DELETE FROM leads; DELETE FROM visitas;'));
+      for (const pasta of fs.readdirSync(PASTA_DOCS)) fs.rmSync(path.join(PASTA_DOCS, pasta), { recursive: true, force: true });
+      return { ok: true };
+    }
     const nova = validarSenha(d.nova), sal = crypto.randomBytes(16).toString('hex'), hash = await gerarHash(nova, sal);
     q('UPDATE usuarios SET sal = ?, hash = ? WHERE id = ?').run(sal, hash, eu.id);
     q('DELETE FROM sessoes WHERE usuario = ?').run(eu.id); abrirSessao(res, eu.id);

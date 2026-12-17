@@ -27,6 +27,7 @@ Use apenas **uma** réplica do serviço.
 ## Cópias de segurança
 - O painel guarda uma cópia diária do banco de dados, dos últimos 7 dias, em `/dados/copias`. Ela fica na própria VPS.
 - Em **Conta → Baixar cópia**, baixe tudo, com os documentos. Faça isso toda semana.
+- Em **Conta → Zerar o painel**, apague todos os leads, documentos e contagens. Pede a senha e não dá para desfazer. As cópias diárias dos últimos 7 dias continuam na VPS, sem os documentos.
 - **Restaurar:** pare o serviço, apague `painel.db`, `painel.db-wal` e `painel.db-shm` de `/dados`, extraia o arquivo `.tar` dentro de `/dados` e inicie o serviço.
 
 ## Perdi o acesso
