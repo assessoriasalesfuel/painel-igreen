@@ -59,6 +59,17 @@ if (q('PRAGMA user_version').get().user_version < 1) transacao(() => {
   for (const l of q('SELECT criado FROM leads').all()) for (const p of ['inicio', 'valor', 'titular', 'docs', 'whats', 'enviou']) somarPasso(p, diaDe(l.criado));
   db.exec('PRAGMA user_version = 1');
 });
+// Uma vez só, a pedido do dono: zera o que veio dos testes, antes dos anúncios. O que chegou depois deste momento fica.
+if (q('PRAGMA user_version').get().user_version < 2) {
+  const corte = Date.parse('2026-12-17T16:47:20.919Z'), antigos = q('SELECT id FROM leads WHERE criado < ?').all(corte);
+  for (const l of antigos) fs.rmSync(path.join(PASTA_DOCS, l.id), { recursive: true, force: true });
+  transacao(() => {
+    q('DELETE FROM leads WHERE criado < ?').run(corte);
+    q('DELETE FROM visitas WHERE dia <= ?').run('2026-12-17');
+    db.exec('PRAGMA user_version = 2');
+  });
+  if (antigos.length) console.log('Dados de teste apagados:', antigos.length, 'leads.');
+}
 
 // ---------- utilidades
 class Falha extends Error { constructor(codigo, texto, extra) { super(texto); this.codigo = codigo; this.extra = extra; } }

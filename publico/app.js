@@ -72,7 +72,7 @@
     const t = a >= 2880 ? Math.floor(a / 1440) + ' dias' : a >= 60 ? Math.floor(a / 60) + 'h' : a + ' min';
     return h('span', { classe: 'prazo' + (min < 0 ? ' vencido' : min < 360 ? ' perto' : '') }, min < 0 ? `Atrasado ${t}` : `Faltam ${t}`);
   }
-  const DIA = 864e5;
+  const DIA = 864e5, PERIODOS = [[1, 'Hoje'], [7, '7 dias'], [30, '30 dias'], [90, '90 dias']];
   const verLead = id => pedir('GET', 'leads/' + id), mudarLead = (id, d) => pedir('PATCH', 'leads/' + id, d);
   const conversar = (l, props, ...filhos) => h('a', { ...props, href: 'https://wa.me/' + l.whatsapp, target: '_blank', rel: 'noopener noreferrer', draggable: 'false', onclick: e => { e.stopPropagation(); } }, ...filhos);
   const etapa = s => h('span', { classe: 'etapa ' + s }, ETAPAS[s]);
@@ -203,7 +203,7 @@
   const cartaoNumero = (rotulo, valor, nota, tom) => h('div', { classe: 'cartao indicador' }, h('span', { classe: 'rotulo' }, rotulo), h('strong', { classe: tom || '' }, valor), h('span', { classe: 'nota' }, nota));
   function telaFunil() {
     const corpo = h('div', { classe: 'visao' }), recado = h('div', { classe: 'recado' });
-    const periodo = h('div', { classe: 'alternar', role: 'group', 'aria-label': 'Período' }, [[1, 'Hoje'], [7, '7 dias'], [30, '30 dias'], [90, '90 dias']].map(([d, nome]) =>
+    const periodo = h('div', { classe: 'alternar', role: 'group', 'aria-label': 'Período' }, PERIODOS.map(([d, nome]) =>
       h('button', { 'aria-pressed': String(estado.diasFunil === d), onclick: e => { estado.diasFunil = d; periodo.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b === e.currentTarget))); pintar(); } }, nome)));
     conteudo.replaceChildren(h('h1', { classe: 'so-leitor' }, 'Funil de conversão'), h('div', { classe: 'barra-topo' }, recado, periodo), corpo);
     function pintar() {
@@ -275,13 +275,13 @@
   const abrirLista = (etapa, conta = '') => { estado.etapa = etapa; estado.conta = conta; estado.busca = ''; estado.lista = true; location.hash = '#/leads'; };
   function telaVisao() {
     const corpo = h('div', { classe: 'visao' }), recado = h('div', { classe: 'recado' });
-    const periodo = h('div', { classe: 'alternar', role: 'group', 'aria-label': 'Período' }, [7, 30, 90].map(d =>
-      h('button', { 'aria-pressed': String(estado.dias === d), onclick: e => { estado.dias = d; periodo.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b === e.currentTarget))); pintar(); } }, d + ' dias')));
+    const periodo = h('div', { classe: 'alternar', role: 'group', 'aria-label': 'Período' }, PERIODOS.map(([d, nome]) =>
+      h('button', { 'aria-pressed': String(estado.dias === d), onclick: e => { estado.dias = d; periodo.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b === e.currentTarget))); pintar(); } }, nome)));
     conteudo.replaceChildren(h('h1', { classe: 'so-leitor' }, 'Visão geral'), h('div', { classe: 'barra-topo' }, recado, periodo), corpo);
     function pintar() {
       const hoje = new Date(); hoje.setHours(0, 0, 0, 0);
       const inicio = new Date(hoje); inicio.setDate(inicio.getDate() - estado.dias + 1);
-      const L = estado.leads, noPeriodo = L.filter(l => l.criado >= +inicio), nestes = `nos últimos ${estado.dias} dias`;
+      const L = estado.leads, noPeriodo = L.filter(l => l.criado >= +inicio), nestes = estado.dias === 1 ? 'Hoje' : `Nos últimos ${estado.dias} dias`;
       const abertos = L.filter(aberto).sort(porUrgencia), atrasados = abertos.filter(l => l.criado + DIA < Date.now()).length;
       const ok = noPeriodo.filter(l => l.status === 'aprovado').length, decididos = ok + noPeriodo.filter(l => l.status === 'reprovado').length;
       const respostas = noPeriodo.filter(l => l.respondido).map(l => l.respondido - l.criado), media = respostas.reduce((a, b) => a + b, 0) / respostas.length / 36e5;
@@ -293,14 +293,15 @@
         indicador('Taxa de aprovação', porcento(ok, decididos), decididos ? 'Dos leads que você já analisou' : 'Nenhum analisado ainda', ok ? 'bom' : ''),
         indicador('Tempo de resposta', respostas.length ? (media < 1 ? Math.max(1, Math.round(media * 60)) + ' min' : Math.round(media) + 'h') : '–', respostas.length ? 'Em média, do envio à resposta' : 'Nenhuma resposta ainda', media > 24 ? 'ruim' : ''));
 
-      // Leads por dia (por semana quando o período é longo)
+      // Leads por dia (por hora no filtro de hoje, por semana quando o período é longo)
       const passoDias = estado.dias > 31 ? 7 : 1, barras = [], curto = d => d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
-      for (let d = new Date(inicio); d <= hoje; d.setDate(d.getDate() + passoDias)) {
+      if (estado.dias === 1) for (let i = 0; i < 24; i++) barras.push({ n: noPeriodo.filter(l => new Date(l.criado).getHours() === i).length, rotulo: i + 'h', nome: `Das ${i}h às ${i + 1}h` });
+      else for (let d = new Date(inicio); d <= hoje; d.setDate(d.getDate() + passoDias)) {
         const fim = new Date(d); fim.setDate(fim.getDate() + passoDias);
         const ult = new Date(Math.min(+fim - 1, +hoje)), n = noPeriodo.filter(l => l.criado >= +d && l.criado < +fim).length;
         barras.push({ n, rotulo: curto(d), nome: passoDias > 1 ? `${curto(d)} a ${curto(ult)}` : d.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit' }) });
       }
-      const grafico = bloco(passoDias > 1 ? 'Leads por semana' : 'Leads por dia', { classe: 'largo', detalhe: nestes[0].toUpperCase() + nestes.slice(1) }, colunas(barras));
+      const grafico = bloco(estado.dias === 1 ? 'Leads por hora' : passoDias > 1 ? 'Leads por semana' : 'Leads por dia', { classe: 'largo', detalhe: nestes }, colunas(barras));
       const etapas = bloco('Leads por etapa', { link: ['Quadro', '#/leads'] },
         deitadas(Object.entries(ETAPAS).map(([k, nome]) => ({ nome, cor: k, n: noPeriodo.filter(l => l.status === k).length, abrir: () => abrirLista(k) })), noPeriodo.length));
 
